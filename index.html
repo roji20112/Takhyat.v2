@@ -1,0 +1,204 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DZ Highway Simulator</title>
+<style>
+body{margin:0;overflow:hidden;background:#111;font-family:Arial}
+#game{width:100vw;height:100vh}
+#hud{position:absolute;top:15px;left:10px;right:10px;
+display:flex;justify-content:space-between;color:white;
+font-size:18px;pointer-events:none}
+button{background:#222;color:white;border:2px solid white;
+border-radius:15px;padding:15px;font-size:23px}
+#controls{position:absolute;bottom:25px;width:100%;
+display:flex;justify-content:space-between;padding:0 20px;
+box-sizing:border-box}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+<span>السرعة: <b id="speed">0</b> KM/H</span>
+<span>DZ HIGHWAY 🇩🇿</span>
+</div>
+<div id="controls">
+<div>
+<button id="left">◀</button>
+<button id="right">▶</button>
+</div>
+<div>
+<button id="gas">▲</button>
+<button id="brake">▼</button>
+</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87b9d5);
+scene.fog=new THREE.Fog(0x87b9d5,40,180);
+
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,500);
+camera.position.set(0,6,11);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+document.getElementById("game").appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x555555,2));
+
+const light=new THREE.DirectionalLight(0xffffff,2);
+light.position.set(-5,15,5);
+scene.add(light);
+
+function material(color){
+return new THREE.MeshStandardMaterial({color});
+}
+
+const road=new THREE.Mesh(
+new THREE.PlaneGeometry(14,500),
+material(0x333333)
+);
+road.rotation.x=-Math.PI/2;
+road.position.z=-180;
+scene.add(road);
+
+for(let x of [-7,7]){
+let line=new THREE.Mesh(
+new THREE.BoxGeometry(.15,.03,500),
+material(0xffffff)
+);
+line.position.set(x,.03,-180);
+scene.add(line);
+}
+
+const marks=[];
+for(let z=10;z>-480;z-=12){
+let m=new THREE.Mesh(
+new THREE.BoxGeometry(.12,.03,5),
+material(0xffffff)
+);
+m.position.set(0,.04,z);
+scene.add(m);
+marks.push(m);
+}
+
+function createCar(color){
+const car=new THREE.Group();
+
+const body=new THREE.Mesh(
+new THREE.BoxGeometry(1.8,.65,3.5),
+material(color)
+);
+body.position.y=.7;
+car.add(body);
+
+const cabin=new THREE.Mesh(
+new THREE.BoxGeometry(1.4,.65,1.7),
+material(0x172b3a)
+);
+cabin.position.set(0,1.3,-.1);
+car.add(cabin);
+
+for(let x of [-.95,.95]){
+for(let z of [-1.1,1.1]){
+let wheel=new THREE.Mesh(
+new THREE.CylinderGeometry(.32,.32,.2,16),
+material(0x111111)
+);
+wheel.rotation.z=Math.PI/2;
+wheel.position.set(x,.4,z);
+car.add(wheel);
+}
+}
+return car;
+}
+
+const player=createCar(0xc62828);
+player.position.set(-3.5,0,3);
+scene.add(player);
+
+const traffic=[];
+for(let i=0;i<8;i++){
+let c=createCar([0xffffff,0x2255aa,0x222222,0xd6a52b][i%4]);
+c.position.set([-3.5,0,3.5][i%3],0,-40-i*45);
+scene.add(c);
+traffic.push(c);
+}
+
+let speed=0;
+let distance=0;
+const keys={};
+
+addEventListener("keydown",e=>keys[e.key]=true);
+addEventListener("keyup",e=>keys[e.key]=false);
+
+function hold(id,key){
+const b=document.getElementById(id);
+b.addEventListener("pointerdown",e=>{
+e.preventDefault();keys[key]=true;
+});
+["pointerup","pointercancel","pointerleave"].forEach(ev=>{
+b.addEventListener(ev,()=>keys[key]=false);
+});
+}
+
+hold("left","ArrowLeft");
+hold("right","ArrowRight");
+hold("gas","ArrowUp");
+hold("brake","ArrowDown");
+
+let last=performance.now();
+
+function animate(now){
+requestAnimationFrame(animate);
+const dt=Math.min((now-last)/1000,.05);
+last=now;
+
+if(keys.ArrowUp)speed=Math.min(200,speed+60*dt);
+else speed=Math.max(0,speed-15*dt);
+
+if(keys.ArrowDown)speed=Math.max(0,speed-100*dt);
+
+if(keys.ArrowLeft)player.position.x-=5*dt;
+if(keys.ArrowRight)player.position.x+=5*dt;
+
+player.position.x=Math.max(-5.3,Math.min(5.3,player.position.x));
+
+const movement=speed*dt*.12;
+
+marks.forEach(m=>{
+m.position.z+=movement;
+if(m.position.z>15)m.position.z-=492;
+});
+
+traffic.forEach(c=>{
+c.position.z+=movement;
+if(c.position.z>15){
+c.position.z=-300-Math.random()*100;
+c.position.x=[-3.5,0,3.5][Math.floor(Math.random()*3)];
+}
+});
+
+camera.position.x=player.position.x*.3;
+camera.lookAt(player.position.x*.2,.8,-8);
+
+document.getElementById("speed").textContent=Math.round(speed);
+
+renderer.render(scene,camera);
+}
+
+animate(performance.now());
+
+addEventListener("resize",()=>{
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
